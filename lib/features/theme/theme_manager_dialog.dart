@@ -84,7 +84,9 @@ class _ThemeManagerDialogState extends State<ThemeManagerDialog> {
   void initState() {
     super.initState();
     _fontSizeController = TextEditingController(
-      text: (_active['fontSize'] as num).round().toString(),
+      text: presentationReferenceSizeToPercent(
+        (_active['fontSize'] as num).toDouble(),
+      ).toStringAsFixed(1),
     );
   }
 
@@ -130,7 +132,9 @@ class _ThemeManagerDialogState extends State<ThemeManagerDialog> {
                       _active = Map<String, dynamic>.from(_themes[name]!);
                       _font.text = _active['fontFamily'] as String? ?? '';
                       _fontSizeController.text =
-                          (_active['fontSize'] as num).round().toString();
+                          presentationReferenceSizeToPercent(
+                        (_active['fontSize'] as num).toDouble(),
+                      ).toStringAsFixed(1);
                     });
                   },
                 ),
@@ -147,7 +151,7 @@ class _ThemeManagerDialogState extends State<ThemeManagerDialog> {
               ),
               const SizedBox(height: 12),
               Row(children: [
-                const Expanded(child: Text('Ukuran font')),
+                const Expanded(child: Text('Ukuran font di kanvas')),
                 SizedBox(
                   width: 112,
                   child: TextField(
@@ -155,7 +159,7 @@ class _ThemeManagerDialogState extends State<ThemeManagerDialog> {
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(
-                      suffixText: 'px',
+                      suffixText: '%',
                       isDense: true,
                       border: OutlineInputBorder(),
                     ),
@@ -165,13 +169,15 @@ class _ThemeManagerDialogState extends State<ThemeManagerDialog> {
                 ),
               ]),
               Slider(
-                min: 12,
-                max: 160,
-                divisions: 148,
-                value: (_active['fontSize'] as num).toDouble().clamp(12, 160),
+                min: 1,
+                max: 15,
+                divisions: 140,
+                value: presentationReferenceSizeToPercent(
+                  (_active['fontSize'] as num).toDouble(),
+                ).clamp(1, 15),
                 onChanged: (value) {
-                  _fontSizeController.text = value.round().toString();
-                  _set('fontSize', value);
+                  _fontSizeController.text = value.toStringAsFixed(1);
+                  _set('fontSize', presentationPercentToReferenceSize(value));
                 },
               ),
               _choice('Warna teks', 'fontColor', _themeColors.keys.toList()),
@@ -321,17 +327,26 @@ class _ThemeManagerDialogState extends State<ThemeManagerDialog> {
 
   void _changeFontSize(String input) {
     final value = double.tryParse(input);
-    if (value == null || value < 12 || value > 160) return;
-    setState(() => _active = {..._active, 'fontSize': value});
+    if (value == null || value < 1 || value > 15) return;
+    setState(() => _active = {
+          ..._active,
+          'fontSize': presentationPercentToReferenceSize(value),
+        });
   }
 
   void _commitFontSize(String input) {
     final parsed = double.tryParse(input);
-    final value = (parsed ?? (_active['fontSize'] as num).toDouble())
-        .clamp(12, 160)
+    final percent = (parsed ??
+            presentationReferenceSizeToPercent(
+              (_active['fontSize'] as num).toDouble(),
+            ))
+        .clamp(1, 15)
         .toDouble();
-    setState(() => _active = {..._active, 'fontSize': value});
-    _fontSizeController.text = value.round().toString();
+    setState(() => _active = {
+          ..._active,
+          'fontSize': presentationPercentToReferenceSize(percent),
+        });
+    _fontSizeController.text = percent.toStringAsFixed(1);
   }
 
   void _save() {
@@ -350,6 +365,24 @@ Color themeColor(Object? value, {Color fallback = Colors.white}) {
 
 Color themeBackground(Object? value) =>
     _backgroundColors[value] ?? const Color(0xFF101820);
+
+const double presentationReferenceWidth = 1920;
+const double _presentationReferenceHeight = 1080;
+// Flutter's fontSize describes the em box, which looks oversized when treated
+// as a literal percentage of the full slide height. Calibrate the shared
+// renderer so a given percentage remains readable and consistent everywhere.
+const double _presentationGlyphScale = 0.65;
+
+double presentationReferenceSizeToPercent(double referenceSize) =>
+    referenceSize / _presentationReferenceHeight * 100;
+
+double presentationPercentToReferenceSize(double percent) =>
+    percent / 100 * _presentationReferenceHeight;
+
+double presentationFontSizeForWidth(double referenceFontSize, double width) =>
+    referenceFontSize * width / presentationReferenceWidth;
+
+double presentationInsetForWidth(double width) => width * 0.0375;
 
 class PresentationBackground extends StatelessWidget {
   const PresentationBackground({
@@ -422,23 +455,26 @@ double fitPresentationFontSize({
     fontWeight: FontWeight.w600,
   );
   final lines = text.split('\n');
-  final spans = [
-    for (var index = 0; index < lines.length; index++)
-      TextSpan(
-        text: '${lines[index]}${index < lines.length - 1 ? '\n' : ''}',
-        style: index < lineStyles.length
-            ? _measurementLineStyle(lineStyles[index])
-            : null,
-      ),
-  ];
   // Keep shrinking even for unusually long lyrics or narrow displays. This is
   // only a safety floor; the preferred size remains in effect when it fits.
   double low = preferredFontSize < 8 ? preferredFontSize : 8;
   var high = preferredFontSize;
 
   double measuredHeight(double fontSize) {
+    final scale = fontSize / (preferredFontSize / _presentationGlyphScale);
     final painter = TextPainter(
-      text: TextSpan(style: base.copyWith(fontSize: fontSize), children: spans),
+      text: TextSpan(
+        style: base.copyWith(fontSize: fontSize),
+        children: [
+          for (var index = 0; index < lines.length; index++)
+            _measurementLineSpan(
+              lines[index],
+              index < lineStyles.length ? lineStyles[index] : const {},
+              newline: index < lines.length - 1,
+              scale: scale,
+            ),
+        ],
+      ),
       textAlign: textAlign,
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: maxWidth);
@@ -457,10 +493,54 @@ double fitPresentationFontSize({
   return low;
 }
 
-TextStyle? _measurementLineStyle(Map<String, dynamic> style) {
+TextSpan _measurementLineSpan(
+  String line,
+  Map<String, dynamic> style, {
+  required bool newline,
+  required double scale,
+}) {
   final family = (style['fontFamily'] as String?)?.trim();
-  if (family == null || family.isEmpty) return null;
-  return TextStyle(fontFamily: family);
+  final lineSize = (style['fontSize'] as num?)?.toDouble();
+  final ranges = (style['textRanges'] as List?)
+          ?.whereType<Map>()
+          .map((range) => Map<String, dynamic>.from(range))
+          .toList() ??
+      <Map<String, dynamic>>[];
+  ranges.sort((a, b) => ((a['start'] as num?)?.toInt() ?? 0)
+      .compareTo((b['start'] as num?)?.toInt() ?? 0));
+  final children = <TextSpan>[];
+  var offset = 0;
+  for (final range in ranges) {
+    final start =
+        ((range['start'] as num?)?.toInt() ?? 0).clamp(0, line.length);
+    final end =
+        ((range['end'] as num?)?.toInt() ?? 0).clamp(start, line.length);
+    if (start > offset)
+      children.add(TextSpan(text: line.substring(offset, start)));
+    if (end > start) {
+      final rangeFamily = (range['fontFamily'] as String?)?.trim();
+      final rangeSize = (range['fontSize'] as num?)?.toDouble();
+      children.add(TextSpan(
+        text: line.substring(start, end),
+        style: TextStyle(
+          fontFamily:
+              rangeFamily == null || rangeFamily.isEmpty ? null : rangeFamily,
+          fontSize: rangeSize == null ? null : rangeSize * scale,
+        ),
+      ));
+    }
+    offset = end;
+  }
+  if (offset < line.length)
+    children.add(TextSpan(text: line.substring(offset)));
+  if (newline) children.add(const TextSpan(text: '\n'));
+  return TextSpan(
+    style: TextStyle(
+      fontFamily: family == null || family.isEmpty ? null : family,
+      fontSize: lineSize == null ? null : lineSize * scale,
+    ),
+    children: children,
+  );
 }
 
 class StyledPresentationText extends StatelessWidget {
@@ -471,6 +551,7 @@ class StyledPresentationText extends StatelessWidget {
     required this.fontSize,
     required this.textAlign,
     this.lineStyles = const [],
+    this.fontScale = 1,
   });
 
   final String text;
@@ -478,6 +559,7 @@ class StyledPresentationText extends StatelessWidget {
   final double fontSize;
   final TextAlign textAlign;
   final List<Map<String, dynamic>> lineStyles;
+  final double fontScale;
 
   @override
   Widget build(BuildContext context) {
@@ -514,6 +596,7 @@ class StyledPresentationText extends StatelessWidget {
               index < lineStyles.length ? lineStyles[index] : const {},
               newline: index < lines.length - 1,
               includeColor: includeColor,
+              scale: fontScale,
             ),
         ];
     return Stack(
@@ -540,8 +623,13 @@ class StyledPresentationText extends StatelessWidget {
     Map<String, dynamic> lineStyle, {
     required bool newline,
     required bool includeColor,
+    required double scale,
   }) {
-    final baseStyle = _lineStyle(lineStyle, includeColor: includeColor);
+    final baseStyle = _lineStyle(
+      lineStyle,
+      includeColor: includeColor,
+      scale: scale,
+    );
     final ranges = (lineStyle['textRanges'] as List?)
             ?.whereType<Map>()
             .map((range) => Map<String, dynamic>.from(range))
@@ -559,7 +647,7 @@ class StyledPresentationText extends StatelessWidget {
       if (end > start) {
         children.add(TextSpan(
           text: line.substring(start, end),
-          style: _rangeStyle(range, includeColor: includeColor),
+          style: _rangeStyle(range, includeColor: includeColor, scale: scale),
         ));
       }
       offset = end;
@@ -574,6 +662,7 @@ class StyledPresentationText extends StatelessWidget {
   TextStyle? _rangeStyle(
     Map<String, dynamic> style, {
     required bool includeColor,
+    required double scale,
   }) {
     final fontFamily = style['fontFamily'] as String?;
     final colorName = style['fontColor'] as String?;
@@ -585,7 +674,7 @@ class StyledPresentationText extends StatelessWidget {
     }
     return TextStyle(
       fontFamily: fontFamily == null || fontFamily.isEmpty ? null : fontFamily,
-      fontSize: fontSize?.toDouble(),
+      fontSize: fontSize == null ? null : fontSize.toDouble() * scale,
       color: !includeColor || colorName == null || colorName.isEmpty
           ? null
           : themeColor(colorName),
@@ -595,6 +684,7 @@ class StyledPresentationText extends StatelessWidget {
   TextStyle? _lineStyle(
     Map<String, dynamic> style, {
     required bool includeColor,
+    required double scale,
   }) {
     final fontFamily = style['fontFamily'] as String?;
     final colorName = style['fontColor'] as String?;
@@ -606,10 +696,142 @@ class StyledPresentationText extends StatelessWidget {
     }
     return TextStyle(
       fontFamily: fontFamily == null || fontFamily.isEmpty ? null : fontFamily,
-      fontSize: fontSize?.toDouble(),
+      fontSize: fontSize == null ? null : fontSize.toDouble() * scale,
       color: !includeColor || colorName == null || colorName.isEmpty
           ? null
           : themeColor(colorName),
     );
   }
+}
+
+/// Renders slide text using the same 16:9-relative sizing in editor previews
+/// and the full-screen audience output.
+class PresentationTextViewport extends StatelessWidget {
+  const PresentationTextViewport({
+    super.key,
+    required this.text,
+    required this.theme,
+    this.lineStyles = const [],
+    this.reference = '',
+    this.emptyMessage = 'Materi yang diterima kosong',
+  });
+
+  final String text;
+  final Map<String, dynamic> theme;
+  final List<Map<String, dynamic>> lineStyles;
+  final String reference;
+  final String emptyMessage;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          // Use one 16:9 presentation canvas in every context, including
+          // audience displays with a different native aspect ratio.
+          final canvasWidth = constraints.maxWidth
+              .clamp(0.0, constraints.maxHeight * 16 / 9)
+              .toDouble();
+          final canvasHeight = canvasWidth * 9 / 16;
+          final inset = presentationInsetForWidth(canvasWidth);
+          final reservedReferenceHeight = reference.isEmpty ? 0.0 : inset;
+          final textWidth =
+              (canvasWidth - inset * 2).clamp(1.0, double.infinity).toDouble();
+          final textHeight =
+              (canvasHeight - inset * 2 - reservedReferenceHeight)
+                  .clamp(1.0, double.infinity)
+                  .toDouble();
+          final textAlign = switch (theme['alignment']) {
+            'left' => TextAlign.left,
+            'right' => TextAlign.right,
+            _ => TextAlign.center,
+          };
+          final referenceFontSize = presentationFontSizeForWidth(
+            (theme['fontSize'] as num?)?.toDouble() ?? 48,
+            canvasWidth,
+          );
+          final preferredFontSize = referenceFontSize * _presentationGlyphScale;
+          final fontSize = fitPresentationFontSize(
+            text: text,
+            theme: theme,
+            lineStyles: lineStyles,
+            textAlign: textAlign,
+            preferredFontSize: preferredFontSize,
+            maxWidth: textWidth,
+            maxHeight: textHeight,
+          );
+          return Center(
+            child: SizedBox(
+              width: canvasWidth,
+              height: canvasHeight,
+              child: MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.noScaling),
+                child: Stack(
+                  children: [
+                    Align(
+                      alignment: themePosition(theme['position']),
+                      child: Padding(
+                        padding: EdgeInsets.all(inset),
+                        child: SizedBox(
+                          width: textWidth,
+                          height: textHeight,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: SizedBox(
+                              width: textWidth,
+                              child: text.trim().isEmpty
+                                  ? Text(
+                                      emptyMessage,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: presentationFontSizeForWidth(
+                                          28,
+                                          canvasWidth,
+                                        ),
+                                      ),
+                                    )
+                                  : StyledPresentationText(
+                                      text: text,
+                                      theme: theme,
+                                      fontSize: fontSize,
+                                      fontScale: fontSize / referenceFontSize,
+                                      lineStyles: lineStyles,
+                                      textAlign: textAlign,
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (reference.isNotEmpty)
+                      Positioned.fill(
+                        child: Align(
+                          alignment: Alignment.bottomRight,
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              right: inset,
+                              bottom: inset * 0.4,
+                            ),
+                            child: Text(
+                              reference,
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: presentationFontSizeForWidth(
+                                  24,
+                                  canvasWidth,
+                                ),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
 }

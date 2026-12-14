@@ -380,19 +380,27 @@ class _MainWindowPageState extends ConsumerState<MainWindowPage>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const _PanelHeader(title: 'Resources'),
-          for (final item in [
-            ('Lagu', Icons.music_note),
-            ('Alkitab', Icons.menu_book),
-            ('Presentasi', Icons.slideshow),
-          ])
-            ListTile(
-              selected: _resource == item.$1,
-              leading: Icon(item.$2),
-              title: Text(item.$1),
-              dense: true,
-              onTap: () => setState(() => _resource = item.$1),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                for (final item in [
+                  ('Lagu', Icons.music_note),
+                  ('Alkitab', Icons.menu_book),
+                  ('Presentasi', Icons.slideshow),
+                ])
+                  ListTile(
+                    selected: _resource == item.$1,
+                    leading: Icon(item.$2),
+                    title: Text(item.$1),
+                    dense: true,
+                    visualDensity: VisualDensity.compact,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                    onTap: () => setState(() => _resource = item.$1),
+                  ),
+              ],
             ),
-          const Spacer(),
+          ),
           Padding(
             padding: const EdgeInsets.all(12),
             child: OutlinedButton.icon(
@@ -678,77 +686,12 @@ class _MainWindowPageState extends ConsumerState<MainWindowPage>
                 child: PresentationBackground(
                   background: background,
                   mediaRoot: ref.read(appPathsProvider).media.path,
-                  child: Container(
-                    alignment: themePosition(theme['position']),
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(36),
-                              child: LayoutBuilder(
-                                builder: (context, constraints) {
-                                  // Main-window panels are scaled previews. The
-                                  // theme's exact point size is reserved for the
-                                  // full-screen Audience Output.
-                                  final previewText =
-                                      content ?? 'Belum ada materi';
-                                  final previewTextAlign =
-                                      switch (theme['alignment']) {
-                                    'left' => TextAlign.left,
-                                    'right' => TextAlign.right,
-                                    _ => TextAlign.center,
-                                  };
-                                  final preferredFontSize =
-                                      constraints.maxWidth / 16;
-                                  final previewFontSize =
-                                      fitPresentationFontSize(
-                                    text: previewText,
-                                    theme: theme,
-                                    lineStyles: lineStyles ?? const [],
-                                    textAlign: previewTextAlign,
-                                    preferredFontSize: preferredFontSize,
-                                    maxWidth: constraints.maxWidth,
-                                    maxHeight: constraints.maxHeight,
-                                  );
-                                  return SizedBox(
-                                    width: constraints.maxWidth,
-                                    height: constraints.maxHeight,
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: SizedBox(
-                                        width: constraints.maxWidth,
-                                        child: StyledPresentationText(
-                                          text: previewText,
-                                          theme: theme,
-                                          fontSize: previewFontSize,
-                                          lineStyles: lineStyles ?? const [],
-                                          textAlign: previewTextAlign,
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (reference != null && reference.isNotEmpty)
-                          Positioned(
-                            right: 20,
-                            bottom: 14,
-                            child: Text(
-                              reference,
-                              textAlign: TextAlign.right,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+                  child: PresentationTextViewport(
+                    text: content ?? 'Belum ada materi',
+                    theme: theme,
+                    lineStyles: lineStyles ?? const [],
+                    reference: reference ?? '',
+                    emptyMessage: 'Belum ada materi',
                   ),
                 ),
               ),
@@ -2105,69 +2048,6 @@ class _RichTextEditingController extends TextEditingController {
       ..addAll(kept..sort((a, b) => a.start.compareTo(b.start)));
     notifyListeners();
   }
-
-  @override
-  TextSpan buildTextSpan({
-    required BuildContext context,
-    TextStyle? style,
-    required bool withComposing,
-  }) {
-    if (text.isEmpty) return TextSpan(style: style, text: text);
-    final composing = value.composing;
-    final hasComposing = withComposing &&
-        composing.isValid &&
-        composing.start >= 0 &&
-        composing.end <= text.length;
-    final boundaries = <int>{0, text.length};
-    for (final range in _ranges) {
-      boundaries
-        ..add(range.start.clamp(0, text.length))
-        ..add(range.end.clamp(0, text.length));
-    }
-    if (hasComposing) {
-      boundaries
-        ..add(composing.start)
-        ..add(composing.end);
-    }
-    final points = boundaries.toList()..sort();
-    return TextSpan(
-      style: style,
-      children: [
-        for (var index = 0; index < points.length - 1; index++)
-          if (points[index] < points[index + 1])
-            TextSpan(
-              text: text.substring(points[index], points[index + 1]),
-              style: _styleFor(points[index], points[index + 1], composing,
-                  hasComposing, style),
-            ),
-      ],
-    );
-  }
-
-  TextStyle? _styleFor(
-    int start,
-    int end,
-    TextRange composing,
-    bool hasComposing,
-    TextStyle? baseStyle,
-  ) {
-    _TextStyleRange? match;
-    for (final range in _ranges) {
-      if (range.start <= start && range.end >= end) match = range;
-    }
-    final isComposing =
-        hasComposing && start >= composing.start && end <= composing.end;
-    if (match == null && !isComposing) return null;
-    return TextStyle(
-      fontFamily:
-          match?.fontFamily.isNotEmpty == true ? match!.fontFamily : null,
-      fontSize: match?.fontSize,
-      color: match?.fontColor.isNotEmpty == true
-          ? themeColor(match!.fontColor)
-          : null,
-      decoration: isComposing ? TextDecoration.underline : null,
-    );
-  }
 }
 
 class _ScheduleItemDialog extends StatefulWidget {
@@ -2200,16 +2080,6 @@ class _ScheduleItemDialogState extends State<_ScheduleItemDialog> {
     ('Georgia', 'Georgia'),
     ('Consolas', 'Consolas'),
   ];
-  static const _formatColors = <(String, String)>[
-    ('', 'Tema'),
-    ('Putih', 'Putih'),
-    ('Kuning', 'Kuning'),
-    ('Biru muda', 'Biru muda'),
-    ('Hijau muda', 'Hijau muda'),
-    ('Merah muda', 'Merah muda'),
-    ('Ungu muda', 'Ungu muda'),
-  ];
-
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _title;
   late final _RichTextEditingController _content;
@@ -2235,8 +2105,10 @@ class _ScheduleItemDialogState extends State<_ScheduleItemDialog> {
     _selectedFontFamily = '';
     _selectedFontColor = '';
     _styleSizeController = TextEditingController(
-      text: ((initial?.fontSize ?? widget.theme['fontSize'] as num?) ?? 48)
-          .toString(),
+      text: presentationReferenceSizeToPercent(
+        ((initial?.fontSize ?? widget.theme['fontSize'] as num?) ?? 48)
+            .toDouble(),
+      ).toStringAsFixed(1),
     );
     _previousContent = _content.text;
     _lineStyles = [
@@ -2308,13 +2180,21 @@ class _ScheduleItemDialogState extends State<_ScheduleItemDialog> {
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.sizeOf(context);
     final wideLayout = screenSize.width >= 1000;
-    final contentHeight = (screenSize.height * 0.72).clamp(380.0, 760.0);
+    final maxContentHeight =
+        (screenSize.height - 144).clamp(0.0, double.infinity).toDouble();
+    final contentHeight =
+        (screenSize.height - 180).clamp(0.0, maxContentHeight).toDouble();
+    final maxContentWidth =
+        (screenSize.width - 64).clamp(0.0, double.infinity).toDouble();
+    final preferredContentWidth = wideLayout ? screenSize.width * 0.86 : 560.0;
+    final contentWidth =
+        preferredContentWidth.clamp(0.0, maxContentWidth).toDouble();
     return AlertDialog(
       title: Text(widget.initial == null
           ? 'Tambah item Schedule'
           : 'Edit item Schedule'),
       content: SizedBox(
-        width: wideLayout ? screenSize.width * 0.86 : 560,
+        width: contentWidth,
         height: contentHeight,
         child: wideLayout
             ? Row(children: [
@@ -2390,15 +2270,22 @@ class _ScheduleItemDialogState extends State<_ScheduleItemDialog> {
             Row(children: [
               const Text('Ukuran font'),
               const Spacer(),
-              Text('${_fontSize.round()}'),
+              Text(
+                '${presentationReferenceSizeToPercent(_fontSize).toStringAsFixed(1)}%',
+              ),
             ]),
             Slider(
-              min: 16,
-              max: 120,
-              divisions: 52,
-              value: _fontSize.clamp(16, 120).toDouble(),
-              label: '${_fontSize.round()}',
-              onChanged: (value) => setState(() => _fontSize = value),
+              min: 1.5,
+              max: 12,
+              divisions: 105,
+              value: presentationReferenceSizeToPercent(_fontSize)
+                  .clamp(1.5, 12)
+                  .toDouble(),
+              label:
+                  '${presentationReferenceSizeToPercent(_fontSize).toStringAsFixed(1)}%',
+              onChanged: (value) => setState(
+                () => _fontSize = presentationPercentToReferenceSize(value),
+              ),
             ),
           ],
           const SizedBox(height: 4),
@@ -2448,63 +2335,11 @@ class _ScheduleItemDialogState extends State<_ScheduleItemDialog> {
                 child: PresentationBackground(
                   background: theme['background'],
                   mediaRoot: widget.mediaRoot,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final textAlign = switch (theme['alignment']) {
-                        'left' => TextAlign.left,
-                        'right' => TextAlign.right,
-                        _ => TextAlign.center,
-                      };
-                      final textWidth = (constraints.maxWidth - 48)
-                          .clamp(1.0, double.infinity)
-                          .toDouble();
-                      final textHeight = (constraints.maxHeight -
-                              48 -
-                              (reference.isNotEmpty ? 28 : 0))
-                          .clamp(1.0, double.infinity)
-                          .toDouble();
-                      final fontSize = fitPresentationFontSize(
-                        text: slide,
-                        theme: theme,
-                        lineStyles: lineStyles,
-                        textAlign: textAlign,
-                        preferredFontSize:
-                            (theme['fontSize'] as num).toDouble(),
-                        maxWidth: textWidth,
-                        maxHeight: textHeight,
-                      );
-                      return Stack(children: [
-                        Center(
-                          child: SizedBox(
-                            width: textWidth,
-                            height: textHeight,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: SizedBox(
-                                width: textWidth,
-                                child: StyledPresentationText(
-                                  text: slide,
-                                  theme: theme,
-                                  fontSize: fontSize,
-                                  lineStyles: lineStyles,
-                                  textAlign: textAlign,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (reference.isNotEmpty)
-                          Positioned(
-                            right: 14,
-                            bottom: 8,
-                            child: Text(
-                              reference,
-                              style: const TextStyle(
-                                  color: Colors.white70, fontSize: 12),
-                            ),
-                          ),
-                      ]);
-                    },
+                  child: PresentationTextViewport(
+                    text: slide,
+                    theme: theme,
+                    lineStyles: lineStyles,
+                    reference: reference,
                   ),
                 ),
               ),
@@ -2575,29 +2410,17 @@ class _ScheduleItemDialogState extends State<_ScheduleItemDialog> {
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(
-                      labelText: 'Ukuran',
+                      labelText: 'Ukuran (%)',
+                      suffixText: '%',
                       isDense: true,
                       border: OutlineInputBorder(),
                     ),
                   ),
                 ),
-                SizedBox(
-                  width: 126,
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _selectedFontColor,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Warna',
-                      isDense: true,
-                      border: OutlineInputBorder(),
-                    ),
-                    items: [
-                      for (final (value, label) in _formatColors)
-                        DropdownMenuItem(value: value, child: Text(label)),
-                    ],
-                    onChanged: (value) =>
-                        setState(() => _selectedFontColor = value ?? ''),
-                  ),
+                _FontColorPalette(
+                  selected: _selectedFontColor,
+                  onSelected: (value) =>
+                      setState(() => _selectedFontColor = value),
                 ),
                 FilledButton.tonalIcon(
                   onPressed: _hasTextSelection ? _applySelectedTextStyle : null,
@@ -2628,8 +2451,8 @@ class _ScheduleItemDialogState extends State<_ScheduleItemDialog> {
   void _applySelectedTextStyle() {
     final selection = _content.selection;
     if (!selection.isValid || selection.isCollapsed) return;
-    final size = double.tryParse(_styleSizeController.text.trim());
-    if (size == null || size <= 0) {
+    final sizePercent = double.tryParse(_styleSizeController.text.trim());
+    if (sizePercent == null || sizePercent <= 0 || sizePercent > 20) {
       _showFormattingError('Masukkan ukuran font yang valid.');
       return;
     }
@@ -2640,7 +2463,7 @@ class _ScheduleItemDialogState extends State<_ScheduleItemDialog> {
       end: end,
       fontFamily: _selectedFontFamily,
       fontColor: _selectedFontColor,
-      fontSize: size.clamp(8, 200).toDouble(),
+      fontSize: presentationPercentToReferenceSize(sizePercent),
     );
     _onEditorChanged();
   }
@@ -2761,16 +2584,6 @@ class _LineStylesDialogState extends State<_LineStylesDialog> {
     ('Georgia', 'Serif · Georgia'),
     ('Consolas', 'Monospace · Consolas'),
   ];
-  static const _colors = [
-    ('', 'Ikuti tema'),
-    ('Putih', 'Putih'),
-    ('Kuning', 'Kuning'),
-    ('Biru muda', 'Biru muda'),
-    ('Hijau muda', 'Hijau muda'),
-    ('Merah muda', 'Merah muda'),
-    ('Ungu muda', 'Ungu muda'),
-  ];
-
   late final List<List<Map<String, dynamic>>> _styles = [
     for (final slide in widget.lineStyles)
       [for (final style in slide) Map<String, dynamic>.from(style)],
@@ -2822,6 +2635,7 @@ class _LineStylesDialogState extends State<_LineStylesDialog> {
                         const SizedBox(height: 8),
                         Row(children: [
                           Expanded(
+                            flex: 5,
                             child: DropdownButtonFormField<String>(
                               initialValue: fontFamily,
                               isExpanded: true,
@@ -2843,32 +2657,11 @@ class _LineStylesDialogState extends State<_LineStylesDialog> {
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: DropdownButtonFormField<String>(
-                              initialValue: fontColor,
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Warna teks',
-                                isDense: true,
-                              ),
-                              items: [
-                                for (final (value, label) in _colors)
-                                  DropdownMenuItem(
-                                    value: value,
-                                    child: Row(children: [
-                                      if (value.isNotEmpty) ...[
-                                        Icon(Icons.circle,
-                                            size: 12, color: themeColor(value)),
-                                        const SizedBox(width: 7),
-                                      ],
-                                      Flexible(
-                                        child: Text(label,
-                                            overflow: TextOverflow.ellipsis),
-                                      ),
-                                    ]),
-                                  ),
-                              ],
-                              onChanged: (value) => setState(
-                                  () => style['fontColor'] = value ?? ''),
+                            flex: 6,
+                            child: _FontColorPalette(
+                              selected: fontColor,
+                              onSelected: (value) =>
+                                  setState(() => style['fontColor'] = value),
                             ),
                           ),
                         ]),
@@ -2890,6 +2683,80 @@ class _LineStylesDialogState extends State<_LineStylesDialog> {
       ],
     );
   }
+}
+
+class _FontColorPalette extends StatelessWidget {
+  const _FontColorPalette({
+    required this.selected,
+    required this.onSelected,
+  });
+
+  static const _colors = <(String, String)>[
+    ('', 'Ikuti tema'),
+    ('Putih', 'Putih'),
+    ('Kuning', 'Kuning'),
+    ('Biru muda', 'Biru muda'),
+    ('Hijau muda', 'Hijau muda'),
+    ('Merah muda', 'Merah muda'),
+    ('Ungu muda', 'Ungu muda'),
+  ];
+
+  final String selected;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Warna', style: Theme.of(context).textTheme.labelSmall),
+          const SizedBox(height: 5),
+          Wrap(
+            spacing: 5,
+            runSpacing: 5,
+            children: [
+              for (final (value, label) in _colors)
+                Tooltip(
+                  message: label,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => onSelected(value),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 120),
+                      width: 27,
+                      height: 27,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: selected == value
+                              ? Theme.of(context).colorScheme.primary
+                              : Theme.of(context).dividerColor,
+                          width: selected == value ? 2 : 1,
+                        ),
+                      ),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: value.isEmpty
+                              ? Theme.of(context).colorScheme.primary
+                              : themeColor(value),
+                        ),
+                        child: value.isEmpty
+                            ? Icon(
+                                Icons.format_color_text,
+                                size: 13,
+                                color: Theme.of(context).colorScheme.onPrimary,
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      );
 }
 
 class _SchedulePickerDialog extends StatefulWidget {

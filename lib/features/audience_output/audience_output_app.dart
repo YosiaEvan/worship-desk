@@ -82,83 +82,12 @@ class _AudiencePage extends StatelessWidget {
                         builder: (context, lineStyles, _) =>
                             ValueListenableBuilder<String>(
                           valueListenable: audienceReference,
-                          builder: (context, reference, _) => LayoutBuilder(
-                            builder: (context, constraints) {
-                              final presentationText = content.trim();
-                              final textAlign = switch (theme['alignment']) {
-                                'left' => TextAlign.left,
-                                'right' => TextAlign.right,
-                                _ => TextAlign.center,
-                              };
-                              final textWidth = (constraints.maxWidth - 144)
-                                  .clamp(1.0, double.infinity)
-                                  .toDouble();
-                              final textHeight = (constraints.maxHeight -
-                                      144 -
-                                      (reference.isNotEmpty ? 56 : 0))
-                                  .clamp(1.0, double.infinity)
-                                  .toDouble();
-                              final fontSize = fitPresentationFontSize(
-                                text: presentationText,
-                                theme: theme,
-                                lineStyles: lineStyles,
-                                textAlign: textAlign,
-                                preferredFontSize:
-                                    (theme['fontSize'] as num).toDouble(),
-                                maxWidth: textWidth,
-                                maxHeight: textHeight,
-                              );
-                              return Stack(
-                                children: [
-                                  Align(
-                                    alignment: themePosition(theme['position']),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(72),
-                                      child: SizedBox(
-                                        width: textWidth,
-                                        height: textHeight,
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: SizedBox(
-                                            width: textWidth,
-                                            child: presentationText.isEmpty
-                                                ? const Text(
-                                                    'Materi yang diterima kosong',
-                                                    textAlign: TextAlign.center,
-                                                    style: TextStyle(
-                                                      color: Colors.white70,
-                                                      fontSize: 28,
-                                                    ),
-                                                  )
-                                                : StyledPresentationText(
-                                                    text: presentationText,
-                                                    theme: theme,
-                                                    fontSize: fontSize,
-                                                    lineStyles: lineStyles,
-                                                    textAlign: textAlign,
-                                                  ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  if (reference.isNotEmpty)
-                                    Positioned(
-                                      right: 48,
-                                      bottom: 28,
-                                      child: Text(
-                                        reference,
-                                        textAlign: TextAlign.right,
-                                        style: const TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 24,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              );
-                            },
+                          builder: (context, reference, _) =>
+                              PresentationTextViewport(
+                            text: content,
+                            theme: theme,
+                            lineStyles: lineStyles,
+                            reference: reference,
                           ),
                         ),
                       ),
