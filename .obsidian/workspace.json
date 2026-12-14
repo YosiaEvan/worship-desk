@@ -190,6 +190,7 @@
   },
   "active": "fedfff018ab654e2",
   "lastOpenFiles": [
+    "README.md",
     "build/5e366890",
     "build/windows/x64/x64/Debug/INSTALL/INSTALL.tlog/unsuccessfulbuild",
     "build/windows/x64/runner/worshipdesk.dir/Debug/worshipdesk.tlog/unsuccessfulbuild",
@@ -200,14 +201,12 @@
     "build/windows/x64/plugins/screen_retriever_windows/screen_retriever_windows_plugin.dir/Debug/screen_r.371AC21E.tlog/unsuccessfulbuild",
     "build/windows/x64/plugins/jni/shared/jni.dir/Debug/jni.tlog/Cl.items.tlog",
     "build/windows/x64/plugins/jni/shared/jni.dir/Debug/dartjni.dll.recipe",
-    "build/windows/x64/plugins/desktop_multi_window/desktop_multi_window_plugin.dir/Debug/desktop_multi_window_plugin.dll.recipe",
     "Untitled.canvas",
     "build/windows/x64/runner/Debug/data/flutter_assets/assets/backgrounds/ocean_waves.png",
     "build/windows/x64/runner/Debug/data/flutter_assets/assets/backgrounds/forest_hills.png",
     "build/windows/x64/runner/Debug/data/flutter_assets/assets/backgrounds/dawn_mountains.png",
     "build/windows/x64/runner/Debug/data/flutter_assets/assets/backgrounds/abstract_navy.png",
     "AGENTS.md",
-    "README.md",
     "STATUS.md",
     "PROGRESS.md",
     "DECISIONS.md"
